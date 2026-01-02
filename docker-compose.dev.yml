@@ -1,0 +1,53 @@
+services:
+  # 1. База даних
+  mongo:
+    image: mongo:latest
+    container_name: blog_mongo_dev
+    restart: always
+    ports:
+      - '27017:27017' # Доступ з хоста (твого компа) до контейнера
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: rootpassword
+    volumes:
+      - mongo_data_dev:/data/db # Зберігаємо дані, щоб не зникали після перезапуску
+
+  # 2. UI для бази даних (щоб бачити дані на http://localhost:8081)
+  mongo-express:
+    image: mongo-express
+    container_name: blog_mongo_express
+    restart: always
+    ports:
+      - '8081:8081'
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: rootpassword
+      ME_CONFIG_MONGODB_URL: mongodb://admin:rootpassword@mongo:27017/
+    depends_on:
+      - mongo
+
+  # 3. Твій Nest.js додаток
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder # Використовуємо етап builder, щоб мати devDependencies
+    container_name: blog_api_dev
+    # Переписуємо команду запуску на dev режим
+    command: npm run start:dev
+    ports:
+      - '4000:4000'
+    volumes:
+      - .:/app # Монтуємо твій код у контейнер для Hot Reload
+      - /app/node_modules # Не перезаписуємо node_modules контейнера локальними
+      - /app/dist
+      - ./uploads:/app/uploads
+    environment:
+      # УВАГА: всередині докера хост бази це ім'я сервісу ("mongo"), а не "localhost"
+      MONGODB_URI: mongodb://admin:rootpassword@mongo:27017/blog-db?authSource=admin
+      PORT: 4000
+    depends_on:
+      - mongo
+
+volumes:
+  mongo_data_dev:
